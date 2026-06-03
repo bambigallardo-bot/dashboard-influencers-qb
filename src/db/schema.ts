@@ -72,6 +72,11 @@ export const campaigns = pgTable("campaigns", {
   startsAt: timestamp("starts_at", { withTimezone: true }),
   endsAt: timestamp("ends_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  // Cuenta IG de la MARCA (ej. QB) conectada para autollenar brand_account_stats.
+  brandIgUserId: text("brand_ig_user_id"),
+  brandIgUsername: text("brand_ig_username"),
+  brandTokenEnc: text("brand_token_enc"), // token cifrado (AES-GCM)
+  brandTokenExpiresAt: timestamp("brand_token_expires_at", { withTimezone: true }),
 });
 
 // Roster por mes: una campaña always-on (ej. QB) tiene distintos creators cada

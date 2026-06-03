@@ -17,10 +17,13 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code");
-  const creatorId = Number(req.nextUrl.searchParams.get("state"));
-  if (!code || !creatorId) {
+  const state = req.nextUrl.searchParams.get("state") ?? "";
+  if (!code || !state) {
     return NextResponse.json({ error: "faltan code/state" }, { status: 400 });
   }
+  // state "brand:<campaignId>" conecta la cuenta de la MARCA; si no, es un creator.
+  const isBrand = state.startsWith("brand:");
+  const targetId = Number(isBrand ? state.slice("brand:".length) : state);
 
   try {
     const short = await exchangeCodeForToken(code);
@@ -28,13 +31,28 @@ export async function GET(req: NextRequest) {
     const iba = await getIgBusinessAccount(long.access_token);
     if (!iba) {
       return NextResponse.json(
-        { error: "No se encontró cuenta IG Business vinculada. El creator debe tener cuenta Business/Creator conectada a una página de Facebook." },
+        { error: "No se encontró cuenta IG Business vinculada. Debe ser cuenta Business/Creator conectada a una página de Facebook." },
         { status: 422 },
       );
     }
 
     const expiresAt = long.expires_in ? new Date(Date.now() + long.expires_in * 1000) : null;
     const enc = encryptToken(long.access_token);
+
+    if (isBrand) {
+      await db
+        .update(schema.campaigns)
+        .set({ brandIgUserId: iba.id, brandIgUsername: iba.username, brandTokenEnc: enc, brandTokenExpiresAt: expiresAt })
+        .where(eq(schema.campaigns.id, targetId));
+      return new NextResponse(
+        `<html lang="es"><body style="font-family:system-ui;padding:40px">
+         <h2>✅ Cuenta de marca @${iba.username} conectada</h2>
+         <p>Ya puedes cerrar esta ventana. Sincroniza las métricas desde el panel.</p>
+         </body></html>`,
+        { headers: { "Content-Type": "text/html; charset=utf-8" } },
+      );
+    }
+    const creatorId = targetId;
 
     await db
       .insert(schema.igAccounts)

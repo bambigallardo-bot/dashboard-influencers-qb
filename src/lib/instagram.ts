@@ -94,6 +94,47 @@ export async function fetchAccountInsights(igUserId: string, token: string) {
   };
 }
 
+// Insights de la cuenta de la MARCA (ej. QB) para llenar brand_account_stats.
+// Mezcla followers_count (perfil) + métricas de insights de los últimos 28 días.
+export async function fetchBrandInsights(igUserId: string, token: string) {
+  const out: {
+    username: string | null;
+    followers: number | null;
+    reach: number | null;
+    profileViews: number | null;
+    websiteClicks: number | null;
+    accountsEngaged: number | null;
+  } = { username: null, followers: null, reach: null, profileViews: null, websiteClicks: null, accountsEngaged: null };
+
+  try {
+    const p = new URLSearchParams({ fields: "followers_count,username", access_token: token });
+    const prof = await getJson(`${BASE}/${igUserId}?${p}`);
+    out.followers = prof.followers_count ?? null;
+    out.username = prof.username ?? null;
+  } catch {
+    /* perfil no disponible */
+  }
+
+  // Métricas de insights. Las nuevas (accounts_engaged) requieren metric_type=total_value.
+  const grab = async (metric: string, key: keyof typeof out) => {
+    try {
+      const p = new URLSearchParams({ metric, period: "days_28", metric_type: "total_value", access_token: token });
+      const r = await getJson(`${BASE}/${igUserId}/insights?${p}`);
+      const m = (r.data ?? [])[0];
+      const v = m?.total_value?.value ?? m?.values?.at(-1)?.value ?? null;
+      if (v != null) (out as any)[key] = v;
+    } catch {
+      /* métrica no soportada en esta cuenta/versión */
+    }
+  };
+  await grab("reach", "reach");
+  await grab("profile_views", "profileViews");
+  await grab("website_clicks", "websiteClicks");
+  await grab("accounts_engaged", "accountsEngaged");
+
+  return out;
+}
+
 export async function fetchRecentMedia(igUserId: string, token: string, limit = 25): Promise<any[]> {
   const p = new URLSearchParams({
     fields: "id,caption,media_type,permalink,timestamp,like_count,comments_count",
