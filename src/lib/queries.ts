@@ -1,0 +1,247 @@
+// Consultas que alimentan la vista del cliente. Compartidas entre el server
+// component (render inicial) y el endpoint /api/campaign/[token] (refresco vivo).
+
+import { and, desc, eq, gte, inArray } from "drizzle-orm";
+
+import { db, schema } from "@/db";
+
+export type CreatorCard = {
+  creatorId: number;
+  handle: string;
+  name: string | null;
+  avatarUrl: string | null;
+  source: string | null;
+  followers: number | null;
+  totalLikes: number;
+  totalComments: number;
+  totalReach: number;
+  emv: number;
+  posts: number;
+  lastUpdate: string | null;
+};
+
+export type AudienceSlice = { label: string; weight: number };
+export type CombinedAudience = {
+  countries: AudienceSlice[];
+  ages: AudienceSlice[];
+  genders: AudienceSlice[];
+  basedOnCreators: number; // cuántos creators aportaron demografía
+};
+
+export type CampaignView = {
+  campaign: { name: string; client: string | null; status: string };
+  totals: { followers: number; likes: number; comments: number; reach: number; emv: number; posts: number; creators: number };
+  creators: CreatorCard[];
+  series: { date: string; likes: number; comments: number; reach: number }[];
+  audience: CombinedAudience;
+  availableMonths: string[]; // "2026-06", … para el selector de mes
+  selectedMonth: string | null;
+  generatedAt: string;
+};
+
+// Agrega desgloses por creator ponderando por seguidores -> composición de
+// audiencia de TODA la campaña. "Con todos estos llegamos a este público."
+function combineAudience(
+  rows: { followers: number | null; countries: any; ages: any; genders: any }[],
+): CombinedAudience {
+  const acc = {
+    countries: new Map<string, number>(),
+    ages: new Map<string, number>(),
+    genders: new Map<string, number>(),
+  };
+  let totalWeight = 0;
+  let contributing = 0;
+
+  for (const r of rows) {
+    const w = r.followers && r.followers > 0 ? r.followers : 1;
+    let used = false;
+    const add = (m: Map<string, number>, arr: any) => {
+      for (const s of (arr as any[]) ?? []) {
+        const label = s.name ?? s.code ?? s.label;
+        if (!label) continue;
+        m.set(label, (m.get(label) ?? 0) + (s.weight ?? 0) * w);
+        used = true;
+      }
+    };
+    add(acc.countries, r.countries);
+    add(acc.ages, r.ages);
+    add(acc.genders, r.genders);
+    if (used) {
+      totalWeight += w;
+      contributing += 1;
+    }
+  }
+
+  const finish = (m: Map<string, number>, top?: number): AudienceSlice[] => {
+    const arr = [...m.entries()]
+      .map(([label, v]) => ({ label, weight: totalWeight ? v / totalWeight : 0 }))
+      .sort((a, b) => b.weight - a.weight);
+    return top ? arr.slice(0, top) : arr;
+  };
+
+  return {
+    countries: finish(acc.countries, 8),
+    ages: finish(acc.ages),
+    genders: finish(acc.genders),
+    basedOnCreators: contributing,
+  };
+}
+
+export async function getCampaignByToken(token: string, month?: string | null): Promise<CampaignView | null> {
+  const [campaign] = await db
+    .select()
+    .from(schema.campaigns)
+    .where(eq(schema.campaigns.shareToken, token))
+    .limit(1);
+  if (!campaign) return null;
+
+  // Todos los vínculos campaña-creator (con su mes). Sirven para listar los
+  // meses disponibles y para filtrar el roster del mes seleccionado.
+  const allLinks = await db
+    .select({ creatorId: schema.campaignCreators.creatorId, periodMonth: schema.campaignCreators.periodMonth })
+    .from(schema.campaignCreators)
+    .where(eq(schema.campaignCreators.campaignId, campaign.id));
+
+  const availableMonths = [...new Set(allLinks.map((l) => l.periodMonth).filter((m): m is string => !!m))].sort(
+    (a, b) => b.localeCompare(a),
+  );
+  // Mes activo: el pedido, o el más reciente disponible.
+  const selectedMonth = month ?? availableMonths[0] ?? null;
+
+  const links = selectedMonth ? allLinks.filter((l) => l.periodMonth === selectedMonth) : allLinks;
+  const creatorIds = [...new Set(links.map((l) => l.creatorId))];
+
+  const emptyView: CampaignView = {
+    campaign: { name: campaign.name, client: campaign.client, status: campaign.status },
+    totals: { followers: 0, likes: 0, comments: 0, reach: 0, emv: 0, posts: 0, creators: 0 },
+    creators: [],
+    series: [],
+    audience: { countries: [], ages: [], genders: [], basedOnCreators: 0 },
+    availableMonths,
+    selectedMonth,
+    generatedAt: new Date().toISOString(),
+  };
+  if (creatorIds.length === 0) return emptyView;
+
+  // Filtro de mes para snapshots/demografía: si hay mes, exige periodMonth == mes.
+  const monthFilter = (col: any) => (selectedMonth ? eq(col, selectedMonth) : undefined);
+
+  const creatorRows = await db
+    .select()
+    .from(schema.creators)
+    .where(inArray(schema.creators.id, creatorIds));
+
+  // Demografía: el desglose más reciente por creator (uno por creator).
+  const audienceRows = await db
+    .select()
+    .from(schema.audienceBreakdowns)
+    .where(
+      and(
+        inArray(schema.audienceBreakdowns.creatorId, creatorIds),
+        monthFilter(schema.audienceBreakdowns.periodMonth),
+      ),
+    )
+    .orderBy(desc(schema.audienceBreakdowns.capturedAt));
+  const latestAudience = new Map<number, (typeof audienceRows)[number]>();
+  for (const a of audienceRows) {
+    if (!latestAudience.has(a.creatorId)) latestAudience.set(a.creatorId, a);
+  }
+  const audience = combineAudience([...latestAudience.values()]);
+
+  // Para cada creator: snapshot de cuenta más reciente + agregados de posts.
+  // Importante: los datos manuales/Modash se cargan a nivel CUENTA (sin post),
+  // con los totales del mes -> esos también suman a likes/reach/emv. Los datos
+  // de Graph API vienen a nivel POST. Así soportamos ambos sin doble conteo.
+  const cards: CreatorCard[] = [];
+  for (const c of creatorRows) {
+    const snaps = await db
+      .select()
+      .from(schema.metricSnapshots)
+      .where(and(eq(schema.metricSnapshots.creatorId, c.id), monthFilter(schema.metricSnapshots.periodMonth)))
+      .orderBy(desc(schema.metricSnapshots.snapshotAt))
+      .limit(500);
+
+    const accountSnap = snaps.find((s) => s.postId == null);
+
+    // último snapshot por post
+    const byPost = new Map<number, (typeof snaps)[number]>();
+    for (const s of snaps) {
+      if (s.postId != null && !byPost.has(s.postId)) byPost.set(s.postId, s);
+    }
+    let likes = accountSnap?.likes ?? 0;
+    let comments = accountSnap?.comments ?? 0;
+    let reach = accountSnap?.reach ?? 0;
+    let emv = accountSnap?.emv ?? 0;
+    for (const s of byPost.values()) {
+      likes += s.likes ?? 0;
+      comments += s.comments ?? 0;
+      reach += s.reach ?? 0;
+      emv += s.emv ?? 0;
+    }
+
+    cards.push({
+      creatorId: c.id,
+      handle: c.handle,
+      name: c.name,
+      avatarUrl: c.avatarUrl,
+      source: accountSnap?.source ?? snaps[0]?.source ?? null,
+      followers: accountSnap?.followers ?? null,
+      totalLikes: likes,
+      totalComments: comments,
+      totalReach: reach,
+      emv,
+      posts: byPost.size,
+      lastUpdate: snaps[0]?.snapshotAt?.toISOString() ?? null,
+    });
+  }
+
+  // Serie de tiempo de los últimos 30 días (suma diaria de engagement de posts).
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const recent = await db
+    .select()
+    .from(schema.metricSnapshots)
+    .where(
+      and(
+        inArray(schema.metricSnapshots.creatorId, creatorIds),
+        gte(schema.metricSnapshots.snapshotAt, since),
+        monthFilter(schema.metricSnapshots.periodMonth),
+      ),
+    );
+  const dayMap = new Map<string, { likes: number; comments: number; reach: number }>();
+  for (const s of recent) {
+    if (s.postId == null) continue;
+    const day = s.snapshotAt.toISOString().slice(0, 10);
+    const d = dayMap.get(day) ?? { likes: 0, comments: 0, reach: 0 };
+    d.likes += s.likes ?? 0;
+    d.comments += s.comments ?? 0;
+    d.reach += s.reach ?? 0;
+    dayMap.set(day, d);
+  }
+  const series = [...dayMap.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, v]) => ({ date, ...v }));
+
+  const totals = cards.reduce(
+    (acc, c) => ({
+      followers: acc.followers + (c.followers ?? 0),
+      likes: acc.likes + c.totalLikes,
+      comments: acc.comments + c.totalComments,
+      reach: acc.reach + c.totalReach,
+      emv: acc.emv + c.emv,
+      posts: acc.posts + c.posts,
+      creators: acc.creators + 1,
+    }),
+    { followers: 0, likes: 0, comments: 0, reach: 0, emv: 0, posts: 0, creators: 0 },
+  );
+
+  return {
+    campaign: { name: campaign.name, client: campaign.client, status: campaign.status },
+    totals,
+    creators: cards,
+    series,
+    audience,
+    availableMonths,
+    selectedMonth,
+    generatedAt: new Date().toISOString(),
+  };
+}

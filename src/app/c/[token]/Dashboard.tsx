@@ -1,0 +1,260 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+
+import type { CampaignView } from "@/lib/queries";
+
+function fmt(n: number | null | undefined): string {
+  if (n == null) return "—";
+  return new Intl.NumberFormat("es-CL").format(n);
+}
+
+function money(n: number | null | undefined): string {
+  if (!n) return "—";
+  return new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(n);
+}
+
+// "2026-05" -> "Mayo 2026"
+const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+function monthLabel(m: string): string {
+  const [y, mo] = m.split("-");
+  return `${MESES[+mo - 1] ?? mo} ${y}`;
+}
+
+const SOURCE_LABEL: Record<string, string> = {
+  graph_api: "Conectado",
+  manual: "Manual",
+  modash: "Modash",
+};
+
+export default function Dashboard({ token, initial }: { token: string; initial: CampaignView }) {
+  const [data, setData] = useState<CampaignView>(initial);
+  const [updatedAt, setUpdatedAt] = useState<string>(initial.generatedAt);
+
+  const [month, setMonth] = useState<string | null>(initial.selectedMonth);
+
+  // Carga (mes seleccionado) + refresco "casi en vivo" cada 60s sin recargar.
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const qs = month ? `?month=${month}` : "";
+        const res = await fetch(`/api/campaign/${token}${qs}`, { cache: "no-store" });
+        if (res.ok && alive) {
+          const fresh = (await res.json()) as CampaignView;
+          setData(fresh);
+          setUpdatedAt(fresh.generatedAt);
+        }
+      } catch {
+        /* reintenta en el próximo tick */
+      }
+    };
+    load();
+    const id = setInterval(load, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [token, month]);
+
+  const { campaign, totals, creators, series, audience, availableMonths } = data;
+  const countryData = audience.countries.map((c) => ({ label: c.label, value: +(c.weight * 100).toFixed(1) }));
+  const ageData = audience.ages.map((a) => ({ label: a.label, value: +(a.weight * 100).toFixed(1) }));
+  const genderData = audience.genders.map((g) => ({ label: g.label, value: +(g.weight * 100).toFixed(1) }));
+  const GENDER_COLORS = ["#6366f1", "#ec4899", "#9ca3af"];
+  const hasAudience = audience.basedOnCreators > 0;
+
+  return (
+    <main className="mx-auto max-w-6xl p-6">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-sm uppercase tracking-wide text-indigo-600">{campaign.client ?? "Campaña"}</p>
+          <h1 className="text-3xl font-bold">{campaign.name}</h1>
+        </div>
+        <div className="flex items-center gap-3">
+          {availableMonths.length > 0 && (
+            <select
+              value={month ?? ""}
+              onChange={(e) => setMonth(e.target.value || null)}
+              className="rounded-lg border bg-white px-3 py-1.5 text-sm shadow-sm"
+            >
+              {availableMonths.map((m) => (
+                <option key={m} value={m}>
+                  {monthLabel(m)}
+                </option>
+              ))}
+            </select>
+          )}
+          <p className="text-xs text-gray-400">
+            Actualizado: {new Date(updatedAt).toLocaleString("es-CL")} · refresco 60s
+          </p>
+        </div>
+      </header>
+
+      {/* KPIs */}
+      <section className="grid grid-cols-2 gap-4 md:grid-cols-5">
+        <Kpi label="Creators" value={fmt(totals.creators)} />
+        <Kpi label="Seguidores" value={fmt(totals.followers)} />
+        <Kpi label="Alcance" value={fmt(totals.reach)} />
+        <Kpi label="Likes" value={fmt(totals.likes)} />
+        <Kpi label="EMV" value={money(totals.emv)} />
+      </section>
+
+      {/* Tendencia */}
+      <section className="mt-8 rounded-xl border bg-white p-4 shadow-sm">
+        <h2 className="mb-4 font-semibold">Engagement diario (últimos 30 días)</h2>
+        {series.length === 0 ? (
+          <p className="py-12 text-center text-gray-400">Aún sin datos suficientes para graficar.</p>
+        ) : (
+          <ResponsiveContainer width="100%" height={280}>
+            <LineChart data={series}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
+              <XAxis dataKey="date" fontSize={12} />
+              <YAxis fontSize={12} />
+              <Tooltip />
+              <Legend />
+              <Line type="monotone" dataKey="likes" name="Likes" stroke="#6366f1" dot={false} />
+              <Line type="monotone" dataKey="comments" name="Comentarios" stroke="#10b981" dot={false} />
+              <Line type="monotone" dataKey="reach" name="Alcance" stroke="#f59e0b" dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        )}
+      </section>
+
+      {/* Audiencia combinada — el "data unida" que Modash no agrega */}
+      <section className="mt-8">
+        <div className="mb-4 flex items-baseline justify-between">
+          <h2 className="font-semibold">A quién llegó la campaña — audiencia combinada</h2>
+          {hasAudience && (
+            <span className="text-xs text-gray-400">
+              ponderado por seguidores · {audience.basedOnCreators} creators con demografía
+            </span>
+          )}
+        </div>
+
+        {!hasAudience ? (
+          <div className="rounded-xl border border-dashed bg-white p-8 text-center text-gray-400">
+            Sin demografía cargada todavía. Carga el desglose por creator (export de Modash o
+            manual) vía <code>/api/audience</code> para ver el público combinado.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {/* País */}
+            <div className="rounded-xl border bg-white p-4 shadow-sm">
+              <h3 className="mb-3 text-sm font-medium text-gray-600">Top países</h3>
+              <ResponsiveContainer width="100%" height={240}>
+                <BarChart data={countryData} layout="vertical" margin={{ left: 20 }}>
+                  <XAxis type="number" unit="%" fontSize={11} />
+                  <YAxis type="category" dataKey="label" width={70} fontSize={11} />
+                  <Tooltip formatter={(v) => `${v}%`} />
+                  <Bar dataKey="value" fill="#6366f1" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            {/* Edad */}
+            <div className="rounded-xl border bg-white p-4 shadow-sm">
+              <h3 className="mb-3 text-sm font-medium text-gray-600">Rangos de edad</h3>
+              <ResponsiveContainer width="100%" height={240}>
+                <BarChart data={ageData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
+                  <XAxis dataKey="label" fontSize={11} />
+                  <YAxis unit="%" fontSize={11} />
+                  <Tooltip formatter={(v) => `${v}%`} />
+                  <Bar dataKey="value" fill="#10b981" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            {/* Género */}
+            <div className="rounded-xl border bg-white p-4 shadow-sm">
+              <h3 className="mb-3 text-sm font-medium text-gray-600">Género</h3>
+              <ResponsiveContainer width="100%" height={240}>
+                <PieChart>
+                  <Pie data={genderData} dataKey="value" nameKey="label" outerRadius={90} label={(d) => `${d.label} ${d.value}%`}>
+                    {genderData.map((_, i) => (
+                      <Cell key={i} fill={GENDER_COLORS[i % GENDER_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={(v) => `${v}%`} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Creators */}
+      <section className="mt-8">
+        <h2 className="mb-4 font-semibold">Creators</h2>
+        <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-left text-gray-500">
+              <tr>
+                <th className="p-3">Creator</th>
+                <th className="p-3">Fuente</th>
+                <th className="p-3 text-right">Seguidores</th>
+                <th className="p-3 text-right">Alcance</th>
+                <th className="p-3 text-right">Likes</th>
+                <th className="p-3 text-right">Comentarios</th>
+                <th className="p-3 text-right">EMV</th>
+              </tr>
+            </thead>
+            <tbody>
+              {creators.map((c) => (
+                <tr key={c.creatorId} className="border-t">
+                  <td className="p-3 font-medium">@{c.handle}</td>
+                  <td className="p-3">
+                    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs">
+                      {SOURCE_LABEL[c.source ?? ""] ?? "—"}
+                    </span>
+                  </td>
+                  <td className="p-3 text-right">{fmt(c.followers)}</td>
+                  <td className="p-3 text-right">{fmt(c.totalReach)}</td>
+                  <td className="p-3 text-right">{fmt(c.totalLikes)}</td>
+                  <td className="p-3 text-right">{fmt(c.totalComments)}</td>
+                  <td className="p-3 text-right">{money(c.emv)}</td>
+                </tr>
+              ))}
+              {creators.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="p-8 text-center text-gray-400">
+                    Sin creators asignados a esta campaña todavía.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer className="mt-10 text-center text-xs text-gray-400">
+        Grupo Copylab · datos combinados (conectado + manual + Modash)
+      </footer>
+    </main>
+  );
+}
+
+function Kpi({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border bg-white p-4 shadow-sm">
+      <p className="text-xs text-gray-500">{label}</p>
+      <p className="mt-1 text-2xl font-bold">{value}</p>
+    </div>
+  );
+}
