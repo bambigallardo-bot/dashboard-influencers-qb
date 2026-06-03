@@ -15,6 +15,41 @@ import { db, schema } from "@/db";
 
 export const dynamic = "force-dynamic";
 
+function authed(req: NextRequest): boolean {
+  const secret = process.env.ADMIN_SECRET;
+  return !!secret && req.headers.get("authorization") === `Bearer ${secret}`;
+}
+
+// Lista campañas con su roster (para el formulario interno de carga).
+export async function GET(req: NextRequest) {
+  if (!authed(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  const campaigns = await db.select().from(schema.campaigns);
+  const links = await db
+    .select({
+      campaignId: schema.campaignCreators.campaignId,
+      periodMonth: schema.campaignCreators.periodMonth,
+      handle: schema.creators.handle,
+    })
+    .from(schema.campaignCreators)
+    .innerJoin(schema.creators, eq(schema.creators.id, schema.campaignCreators.creatorId));
+
+  return NextResponse.json(
+    campaigns.map((c) => {
+      const roster = links.filter((l) => l.campaignId === c.id);
+      const months = [...new Set(roster.map((r) => r.periodMonth).filter(Boolean))].sort().reverse();
+      return {
+        id: c.id,
+        name: c.name,
+        client: c.client,
+        shareToken: c.shareToken,
+        months,
+        roster: roster.map((r) => ({ handle: r.handle, periodMonth: r.periodMonth })),
+      };
+    }),
+  );
+}
+
 async function getOrCreateCreator(handle: string, platform = "instagram") {
   const found = await db
     .select()
