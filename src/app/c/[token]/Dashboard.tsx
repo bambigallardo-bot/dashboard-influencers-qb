@@ -76,7 +76,7 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
   const countryData = audience.countries.map((c) => ({ label: c.label, value: +(c.weight * 100).toFixed(1) }));
   const ageData = audience.ages.map((a) => ({ label: a.label, value: +(a.weight * 100).toFixed(1) }));
   const genderData = audience.genders.map((g) => ({ label: g.label, value: +(g.weight * 100).toFixed(1) }));
-  const GENDER_COLORS = ["#6366f1", "#ec4899", "#9ca3af"];
+  const GENDER_COLORS = ["#ec4899", "#6366f1", "#9ca3af"];
   const hasAudience = audience.basedOnCreators > 0;
 
   return (
@@ -197,6 +197,16 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
             </div>
           </div>
         )}
+
+        {/* Data extra del PDF de Modash: intereses, marcas, ciudades, idiomas */}
+        {hasAudience && (
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <RankList title="Intereses de la audiencia" rows={audience.interests} color="#6366f1" />
+            <RankList title="Marcas afines" rows={audience.brands} color="#10b981" />
+            <RankList title="Top ciudades" rows={audience.cities} color="#f59e0b" />
+            <RankList title="Idiomas" rows={audience.languages} color="#8b5cf6" />
+          </div>
+        )}
       </section>
 
       {/* Creators */}
@@ -255,6 +265,30 @@ function Kpi({ label, value }: { label: string; value: string }) {
     <div className="rounded-xl border bg-white p-4 shadow-sm">
       <p className="text-xs text-gray-500">{label}</p>
       <p className="mt-1 text-2xl font-bold">{value}</p>
+    </div>
+  );
+}
+
+// Lista de barras horizontales para rankings (intereses, marcas, ciudades…).
+function RankList({ title, rows, color }: { title: string; rows: { label: string; weight: number }[]; color: string }) {
+  if (!rows.length) return null;
+  const max = Math.max(...rows.map((r) => r.weight), 0.0001);
+  return (
+    <div className="rounded-xl border bg-white p-4 shadow-sm">
+      <h3 className="mb-3 text-sm font-medium text-gray-600">{title}</h3>
+      <ul className="space-y-2">
+        {rows.map((r) => (
+          <li key={r.label} className="text-sm">
+            <div className="mb-0.5 flex justify-between">
+              <span className="truncate pr-2 text-gray-700">{r.label}</span>
+              <span className="tabular-nums text-gray-500">{(r.weight * 100).toFixed(0)}%</span>
+            </div>
+            <div className="h-1.5 w-full rounded bg-gray-100">
+              <div className="h-1.5 rounded" style={{ width: `${(r.weight / max) * 100}%`, background: color }} />
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

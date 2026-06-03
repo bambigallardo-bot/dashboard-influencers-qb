@@ -140,6 +140,10 @@ export const audienceBreakdowns = pgTable(
     ages: jsonb("ages"), // [{ code: "25-34", weight: 0.41 }, ...]
     genders: jsonb("genders"), // [{ code: "FEMALE", weight: 0.58 }, ...]
     interests: jsonb("interests"),
+    languages: jsonb("languages"),
+    brands: jsonb("brands"), // brand affinity de la audiencia
+    engagementRate: doublePrecision("engagement_rate"), // del perfil (PDF)
+    avgLikes: integer("avg_likes"),
     raw: jsonb("raw"),
   },
   (t) => ({ creatorIdx: index("ix_audience_creator").on(t.creatorId, t.capturedAt) }),

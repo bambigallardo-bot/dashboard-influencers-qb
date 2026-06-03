@@ -60,6 +60,45 @@ export default function AdminPage() {
   const [ages, setAges] = useState("");
   const [genders, setGenders] = useState("");
 
+  // carga de PDF
+  const [files, setFiles] = useState<FileList | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadResult, setUploadResult] = useState<string | null>(null);
+
+  async function uploadPdfs() {
+    if (!savedKey || !campaignId || !month || !files?.length) {
+      setError("Elige campaña, mes y al menos un PDF.");
+      return;
+    }
+    setUploading(true);
+    setUploadResult(null);
+    setError(null);
+    try {
+      const fd = new FormData();
+      fd.append("periodMonth", month);
+      fd.append("campaignId", String(campaignId));
+      Array.from(files).forEach((f) => fd.append("files", f));
+      const res = await fetch("/api/upload-pdf", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${savedKey}` },
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "error al subir");
+      const okN = data.results.filter((r: any) => r.ok).length;
+      setUploadResult(
+        `✅ ${okN}/${data.processed} PDF cargados — ` +
+          data.results.map((r: any) => `${r.ok ? "✓" : "✗"} ${r.handle || r.file}`).join(" · "),
+      );
+      setFiles(null);
+      loadCampaigns(savedKey);
+    } catch (e: any) {
+      setError(String(e?.message ?? e));
+    } finally {
+      setUploading(false);
+    }
+  }
+
   useEffect(() => {
     const k = localStorage.getItem("dash_admin_key");
     if (k) {
@@ -172,9 +211,9 @@ export default function AdminPage() {
 
   // ---- Formulario ----
   return (
-    <main className="mx-auto max-w-2xl p-6">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-xl font-bold">Cargar datos del PDF de Modash</h1>
+    <main className="mx-auto max-w-2xl space-y-6 p-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold">Cargar datos de Modash</h1>
         {campaign && (
           <a className="text-sm text-indigo-600 underline" href={`/c/${campaign.shareToken}`} target="_blank">
             ver dashboard →
@@ -182,32 +221,62 @@ export default function AdminPage() {
         )}
       </div>
 
+      {/* Selección compartida: campaña + mes */}
+      <div className="grid grid-cols-2 gap-4 rounded-xl border bg-white p-5 shadow-sm">
+        <label className="text-sm">
+          Campaña
+          <select
+            value={campaignId ?? ""}
+            onChange={(e) => setCampaignId(Number(e.target.value))}
+            className="mt-1 w-full rounded-lg border px-3 py-2"
+          >
+            {campaigns.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.client ? `${c.client} — ${c.name}` : c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          Mes (AAAA-MM)
+          <input
+            value={month}
+            onChange={(e) => setMonth(e.target.value)}
+            placeholder="2026-06"
+            className="mt-1 w-full rounded-lg border px-3 py-2"
+          />
+        </label>
+      </div>
+
+      {/* Carga por PDF — recomendado */}
+      <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/50 p-5 shadow-sm">
+        <h2 className="font-semibold">
+          📄 Subir PDF(s) de Modash <span className="text-xs font-normal text-indigo-600">— recomendado</span>
+        </h2>
+        <p className="mt-1 text-xs text-gray-500">
+          Arrastra los reportes PDF de los creators (uno o varios). Se extrae todo automáticamente:
+          audiencia, intereses, marcas, idiomas, seguidores, engagement.
+        </p>
+        <input
+          type="file"
+          accept="application/pdf,.pdf"
+          multiple
+          onChange={(e) => setFiles(e.target.files)}
+          className="mt-3 block w-full text-sm"
+        />
+        <button
+          onClick={uploadPdfs}
+          disabled={uploading}
+          className="mt-3 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+        >
+          {uploading ? "Procesando…" : "Subir y procesar PDFs"}
+        </button>
+        {uploadResult && <p className="mt-2 text-xs text-green-700">{uploadResult}</p>}
+      </div>
+
+      {/* Carga manual — alternativa / edición */}
       <div className="space-y-4 rounded-xl border bg-white p-5 shadow-sm">
-        <div className="grid grid-cols-2 gap-4">
-          <label className="text-sm">
-            Campaña
-            <select
-              value={campaignId ?? ""}
-              onChange={(e) => setCampaignId(Number(e.target.value))}
-              className="mt-1 w-full rounded-lg border px-3 py-2"
-            >
-              {campaigns.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.client ? `${c.client} — ${c.name}` : c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm">
-            Mes (AAAA-MM)
-            <input
-              value={month}
-              onChange={(e) => setMonth(e.target.value)}
-              placeholder="2026-06"
-              className="mt-1 w-full rounded-lg border px-3 py-2"
-            />
-          </label>
-        </div>
+        <h2 className="text-sm font-semibold text-gray-600">…o cargar/corregir un creator a mano</h2>
 
         <label className="block text-sm">
           Creator (handle, sin @)

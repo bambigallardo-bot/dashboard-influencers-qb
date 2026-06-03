@@ -25,8 +25,19 @@ export type CombinedAudience = {
   countries: AudienceSlice[];
   ages: AudienceSlice[];
   genders: AudienceSlice[];
+  cities: AudienceSlice[];
+  interests: AudienceSlice[];
+  brands: AudienceSlice[];
+  languages: AudienceSlice[];
   basedOnCreators: number; // cuántos creators aportaron demografía
 };
+
+export const EMPTY_AUDIENCE: CombinedAudience = {
+  countries: [], ages: [], genders: [], cities: [], interests: [], brands: [], languages: [], basedOnCreators: 0,
+};
+
+const AUDIENCE_DIMS = ["countries", "ages", "genders", "cities", "interests", "brands", "languages"] as const;
+const DIM_TOP: Record<string, number> = { countries: 8, ages: 8, genders: 3, cities: 6, interests: 8, brands: 8, languages: 5 };
 
 export type CampaignView = {
   campaign: { name: string; client: string | null; status: string };
@@ -41,48 +52,43 @@ export type CampaignView = {
 
 // Agrega desgloses por creator ponderando por seguidores -> composición de
 // audiencia de TODA la campaña. "Con todos estos llegamos a este público."
-function combineAudience(
-  rows: { followers: number | null; countries: any; ages: any; genders: any }[],
-): CombinedAudience {
-  const acc = {
-    countries: new Map<string, number>(),
-    ages: new Map<string, number>(),
-    genders: new Map<string, number>(),
-  };
+function combineAudience(rows: any[]): CombinedAudience {
+  const acc: Record<string, Map<string, number>> = {};
+  for (const d of AUDIENCE_DIMS) acc[d] = new Map();
   let totalWeight = 0;
   let contributing = 0;
 
   for (const r of rows) {
     const w = r.followers && r.followers > 0 ? r.followers : 1;
     let used = false;
-    const add = (m: Map<string, number>, arr: any) => {
-      for (const s of (arr as any[]) ?? []) {
+    for (const d of AUDIENCE_DIMS) {
+      for (const s of (r[d] as any[]) ?? []) {
         const label = s.name ?? s.code ?? s.label;
         if (!label) continue;
-        m.set(label, (m.get(label) ?? 0) + (s.weight ?? 0) * w);
+        acc[d].set(label, (acc[d].get(label) ?? 0) + (s.weight ?? 0) * w);
         used = true;
       }
-    };
-    add(acc.countries, r.countries);
-    add(acc.ages, r.ages);
-    add(acc.genders, r.genders);
+    }
     if (used) {
       totalWeight += w;
       contributing += 1;
     }
   }
 
-  const finish = (m: Map<string, number>, top?: number): AudienceSlice[] => {
-    const arr = [...m.entries()]
+  const finish = (m: Map<string, number>, top: number): AudienceSlice[] =>
+    [...m.entries()]
       .map(([label, v]) => ({ label, weight: totalWeight ? v / totalWeight : 0 }))
-      .sort((a, b) => b.weight - a.weight);
-    return top ? arr.slice(0, top) : arr;
-  };
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, top);
 
   return {
-    countries: finish(acc.countries, 8),
-    ages: finish(acc.ages),
-    genders: finish(acc.genders),
+    countries: finish(acc.countries, DIM_TOP.countries),
+    ages: finish(acc.ages, DIM_TOP.ages),
+    genders: finish(acc.genders, DIM_TOP.genders),
+    cities: finish(acc.cities, DIM_TOP.cities),
+    interests: finish(acc.interests, DIM_TOP.interests),
+    brands: finish(acc.brands, DIM_TOP.brands),
+    languages: finish(acc.languages, DIM_TOP.languages),
     basedOnCreators: contributing,
   };
 }
@@ -116,7 +122,7 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     totals: { followers: 0, likes: 0, comments: 0, reach: 0, emv: 0, posts: 0, creators: 0 },
     creators: [],
     series: [],
-    audience: { countries: [], ages: [], genders: [], basedOnCreators: 0 },
+    audience: EMPTY_AUDIENCE,
     availableMonths,
     selectedMonth,
     generatedAt: new Date().toISOString(),
