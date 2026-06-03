@@ -65,6 +65,37 @@ export default function AdminPage() {
   const [uploading, setUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState<string | null>(null);
 
+  // cuenta de la marca (ej. QB)
+  const [brand, setBrand] = useState<Record<string, string>>({});
+
+  async function saveBrand() {
+    if (!savedKey || !campaignId || !month) {
+      setError("Elige campaña y mes.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setOk(null);
+    try {
+      const body: Record<string, unknown> = { campaignId, periodMonth: month, username: brand.username || undefined };
+      for (const k of ["followers", "followerGrowth", "reach", "profileViews", "websiteClicks", "accountsEngaged"]) {
+        if (brand[k]) body[k] = Number(brand[k]);
+      }
+      const res = await fetch("/api/brand-account", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${savedKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || "error");
+      setOk("✅ Datos de la cuenta de la marca guardados.");
+      setBrand({});
+    } catch (e: any) {
+      setError(String(e?.message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function uploadPdfs() {
     if (!savedKey || !campaignId || !month || !files?.length) {
       setError("Elige campaña, mes y al menos un PDF.");
@@ -370,8 +401,49 @@ export default function AdminPage() {
         {error && <p className="text-sm text-red-600">{error}</p>}
       </div>
 
-      <p className="mt-4 text-xs text-gray-400">
-        Tip: carga un creator a la vez. Los totales y gráficos del dashboard se recalculan solos.
+      {/* Cuenta de la marca (IG de QB) */}
+      <div className="space-y-3 rounded-xl border bg-white p-5 shadow-sm">
+        <h2 className="text-sm font-semibold text-gray-600">Cuenta de la marca en Instagram (ej. QB)</h2>
+        <p className="text-xs text-gray-400">
+          De IG Insights de QB para el mes elegido. (A futuro se puede autollenar con la Graph API de QB.)
+        </p>
+        <input
+          value={brand.username ?? ""}
+          onChange={(e) => setBrand((b) => ({ ...b, username: e.target.value }))}
+          placeholder="usuario IG de la marca (ej. qb_restaurant)"
+          className="w-full rounded-lg border px-3 py-2 text-sm"
+        />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {[
+            ["followers", "Seguidores"],
+            ["followerGrowth", "Crecimiento (+/-)"],
+            ["reach", "Alcance"],
+            ["profileViews", "Visitas perfil"],
+            ["websiteClicks", "Clics al sitio"],
+            ["accountsEngaged", "Cuentas que interactúan"],
+          ].map(([k, label]) => (
+            <label key={k} className="text-xs text-gray-500">
+              {label}
+              <input
+                type="number"
+                value={brand[k] ?? ""}
+                onChange={(e) => setBrand((b) => ({ ...b, [k]: e.target.value }))}
+                className="mt-1 w-full rounded-lg border px-2 py-1.5 text-sm text-gray-900"
+              />
+            </label>
+          ))}
+        </div>
+        <button
+          onClick={saveBrand}
+          disabled={busy}
+          className="rounded-lg bg-gray-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+        >
+          Guardar cuenta de la marca
+        </button>
+      </div>
+
+      <p className="text-xs text-gray-400">
+        Tip: sube los PDFs arriba para la audiencia; usa los formularios para métricas de campaña y la cuenta de la marca.
       </p>
     </main>
   );

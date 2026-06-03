@@ -15,7 +15,10 @@ export type CreatorCard = {
   totalLikes: number;
   totalComments: number;
   totalReach: number;
+  totalImpressions: number;
+  totalVideoViews: number;
   emv: number;
+  engagementRate: number | null; // ER del perfil (PDF)
   posts: number;
   lastUpdate: string | null;
 };
@@ -41,13 +44,24 @@ const DIM_TOP: Record<string, number> = { countries: 8, ages: 8, genders: 3, cit
 
 export type CampaignView = {
   campaign: { name: string; client: string | null; status: string };
-  totals: { followers: number; likes: number; comments: number; reach: number; emv: number; posts: number; creators: number };
+  totals: { followers: number; likes: number; comments: number; reach: number; impressions: number; videoViews: number; emv: number; posts: number; creators: number };
   creators: CreatorCard[];
   series: { date: string; likes: number; comments: number; reach: number }[];
   audience: CombinedAudience;
+  brandAccount: BrandAccount | null;
   availableMonths: string[]; // "2026-06", … para el selector de mes
   selectedMonth: string | null;
   generatedAt: string;
+};
+
+export type BrandAccount = {
+  username: string | null;
+  followers: number | null;
+  followerGrowth: number | null;
+  reach: number | null;
+  profileViews: number | null;
+  websiteClicks: number | null;
+  accountsEngaged: number | null;
 };
 
 // Agrega desgloses por creator ponderando por seguidores -> composición de
@@ -113,24 +127,43 @@ export async function getCampaignByToken(token: string, month?: string | null): 
   );
   // Mes activo: el pedido, o el más reciente disponible.
   const selectedMonth = month ?? availableMonths[0] ?? null;
+  // Filtro de mes: si hay mes, exige periodMonth == mes.
+  const monthFilter = (col: any) => (selectedMonth ? eq(col, selectedMonth) : undefined);
 
   const links = selectedMonth ? allLinks.filter((l) => l.periodMonth === selectedMonth) : allLinks;
   const creatorIds = [...new Set(links.map((l) => l.creatorId))];
 
+  // Reportería de la cuenta de la marca (más reciente del mes activo).
+  const baRows = await db
+    .select()
+    .from(schema.brandAccountStats)
+    .where(and(eq(schema.brandAccountStats.campaignId, campaign.id), monthFilter(schema.brandAccountStats.periodMonth)))
+    .orderBy(desc(schema.brandAccountStats.capturedAt))
+    .limit(1);
+  const brandAccount: BrandAccount | null = baRows[0]
+    ? {
+        username: baRows[0].username,
+        followers: baRows[0].followers,
+        followerGrowth: baRows[0].followerGrowth,
+        reach: baRows[0].reach,
+        profileViews: baRows[0].profileViews,
+        websiteClicks: baRows[0].websiteClicks,
+        accountsEngaged: baRows[0].accountsEngaged,
+      }
+    : null;
+
   const emptyView: CampaignView = {
     campaign: { name: campaign.name, client: campaign.client, status: campaign.status },
-    totals: { followers: 0, likes: 0, comments: 0, reach: 0, emv: 0, posts: 0, creators: 0 },
+    totals: { followers: 0, likes: 0, comments: 0, reach: 0, impressions: 0, videoViews: 0, emv: 0, posts: 0, creators: 0 },
     creators: [],
     series: [],
     audience: EMPTY_AUDIENCE,
+    brandAccount,
     availableMonths,
     selectedMonth,
     generatedAt: new Date().toISOString(),
   };
   if (creatorIds.length === 0) return emptyView;
-
-  // Filtro de mes para snapshots/demografía: si hay mes, exige periodMonth == mes.
-  const monthFilter = (col: any) => (selectedMonth ? eq(col, selectedMonth) : undefined);
 
   const creatorRows = await db
     .select()
@@ -177,11 +210,15 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     let likes = accountSnap?.likes ?? 0;
     let comments = accountSnap?.comments ?? 0;
     let reach = accountSnap?.reach ?? 0;
+    let impressions = accountSnap?.impressions ?? 0;
+    let videoViews = accountSnap?.videoViews ?? 0;
     let emv = accountSnap?.emv ?? 0;
     for (const s of byPost.values()) {
       likes += s.likes ?? 0;
       comments += s.comments ?? 0;
       reach += s.reach ?? 0;
+      impressions += s.impressions ?? 0;
+      videoViews += s.videoViews ?? 0;
       emv += s.emv ?? 0;
     }
 
@@ -195,7 +232,10 @@ export async function getCampaignByToken(token: string, month?: string | null): 
       totalLikes: likes,
       totalComments: comments,
       totalReach: reach,
+      totalImpressions: impressions,
+      totalVideoViews: videoViews,
       emv,
+      engagementRate: (latestAudience.get(c.id) as any)?.engagementRate ?? null,
       posts: byPost.size,
       lastUpdate: snaps[0]?.snapshotAt?.toISOString() ?? null,
     });
@@ -233,11 +273,13 @@ export async function getCampaignByToken(token: string, month?: string | null): 
       likes: acc.likes + c.totalLikes,
       comments: acc.comments + c.totalComments,
       reach: acc.reach + c.totalReach,
+      impressions: acc.impressions + c.totalImpressions,
+      videoViews: acc.videoViews + c.totalVideoViews,
       emv: acc.emv + c.emv,
       posts: acc.posts + c.posts,
       creators: acc.creators + 1,
     }),
-    { followers: 0, likes: 0, comments: 0, reach: 0, emv: 0, posts: 0, creators: 0 },
+    { followers: 0, likes: 0, comments: 0, reach: 0, impressions: 0, videoViews: 0, emv: 0, posts: 0, creators: 0 },
   );
 
   return {
@@ -246,6 +288,7 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     creators: cards,
     series,
     audience,
+    brandAccount,
     availableMonths,
     selectedMonth,
     generatedAt: new Date().toISOString(),

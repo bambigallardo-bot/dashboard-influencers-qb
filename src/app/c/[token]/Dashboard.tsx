@@ -72,7 +72,7 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
     };
   }, [token, month]);
 
-  const { campaign, totals, creators, series, audience, availableMonths } = data;
+  const { campaign, totals, creators, series, audience, availableMonths, brandAccount } = data;
   const countryData = audience.countries.map((c) => ({ label: c.label, value: +(c.weight * 100).toFixed(1) }));
   const ageData = audience.ages.map((a) => ({ label: a.label, value: +(a.weight * 100).toFixed(1) }));
   const genderData = audience.genders.map((g) => ({ label: g.label, value: +(g.weight * 100).toFixed(1) }));
@@ -107,13 +107,36 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
       </header>
 
       {/* KPIs */}
-      <section className="grid grid-cols-2 gap-4 md:grid-cols-5">
+      <section className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <Kpi label="Creators" value={fmt(totals.creators)} />
         <Kpi label="Seguidores" value={fmt(totals.followers)} />
         <Kpi label="Alcance" value={fmt(totals.reach)} />
+        <Kpi label="Impresiones" value={fmt(totals.impressions)} />
+        <Kpi label="Video views" value={fmt(totals.videoViews)} />
         <Kpi label="Likes" value={fmt(totals.likes)} />
+        <Kpi label="Comentarios" value={fmt(totals.comments)} />
         <Kpi label="EMV" value={money(totals.emv)} />
       </section>
+
+      {/* Cuenta de la marca en Instagram (ej. @qb_restaurant) */}
+      {brandAccount && (
+        <section className="mt-8 rounded-xl border-2 border-gray-200 bg-white p-5 shadow-sm">
+          <h2 className="mb-4 font-semibold">
+            Cuenta de la marca en Instagram{brandAccount.username ? ` — @${brandAccount.username}` : ""}
+          </h2>
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+            <Kpi label="Seguidores" value={fmt(brandAccount.followers)} />
+            <Kpi
+              label="Crecimiento"
+              value={brandAccount.followerGrowth != null ? `${brandAccount.followerGrowth > 0 ? "+" : ""}${fmt(brandAccount.followerGrowth)}` : "—"}
+            />
+            <Kpi label="Alcance" value={fmt(brandAccount.reach)} />
+            <Kpi label="Visitas al perfil" value={fmt(brandAccount.profileViews)} />
+            <Kpi label="Clics al sitio" value={fmt(brandAccount.websiteClicks)} />
+            <Kpi label="Cuentas que interactúan" value={fmt(brandAccount.accountsEngaged)} />
+          </div>
+        </section>
+      )}
 
       {/* Tendencia */}
       <section className="mt-8 rounded-xl border bg-white p-4 shadow-sm">
@@ -220,8 +243,9 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
                 <th className="p-3">Fuente</th>
                 <th className="p-3 text-right">Seguidores</th>
                 <th className="p-3 text-right">Alcance</th>
+                <th className="p-3 text-right">ER%</th>
                 <th className="p-3 text-right">Likes</th>
-                <th className="p-3 text-right">Comentarios</th>
+                <th className="p-3 text-right">Coment.</th>
                 <th className="p-3 text-right">EMV</th>
               </tr>
             </thead>
@@ -236,6 +260,7 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
                   </td>
                   <td className="p-3 text-right">{fmt(c.followers)}</td>
                   <td className="p-3 text-right">{fmt(c.totalReach)}</td>
+                  <td className="p-3 text-right">{c.engagementRate != null ? `${c.engagementRate.toFixed(2)}%` : "—"}</td>
                   <td className="p-3 text-right">{fmt(c.totalLikes)}</td>
                   <td className="p-3 text-right">{fmt(c.totalComments)}</td>
                   <td className="p-3 text-right">{money(c.emv)}</td>
@@ -243,7 +268,7 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
               ))}
               {creators.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-gray-400">
+                  <td colSpan={8} className="p-8 text-center text-gray-400">
                     Sin creators asignados a esta campaña todavía.
                   </td>
                 </tr>

@@ -9,7 +9,7 @@ const MONTH = "2026-05";
 const DATA = {
   nataliabirkner: {
     followers: 41800, er: 0.08, avgLikes: null,
-    genders: [["Femenino", 0.2928], ["Masculino", 0.7072]],
+    genders: [["Femenino", 0.5381], ["Masculino", 0.4619]], // likers (audiencia que interactúa)
     ages: [["13-17", 0.0224], ["18-24", 0.2136], ["25-34", 0.5034], ["35-44", 0.2126], ["45-64", 0.048]],
     countries: [["Chile", 0.8178], ["Estados Unidos", 0.0305], ["México", 0.0237], ["Colombia", 0.0158], ["Brasil", 0.0156], ["Argentina", 0.0149]],
     cities: [["Santiago", 0.3209], ["Viña del Mar", 0.0349], ["Concepción", 0.016], ["La Serena", 0.0154], ["Antofagasta", 0.0149]],
@@ -19,7 +19,7 @@ const DATA = {
   },
   _latingirl: { // perfil Instagram (Anahí) — relevante para QB Chile
     followers: 38600, er: 1.48, avgLikes: 570,
-    genders: [["Femenino", 0.6139], ["Masculino", 0.3861]],
+    genders: [["Femenino", 0.599], ["Masculino", 0.401]], // likers
     ages: [["13-17", 0.0485], ["18-24", 0.3888], ["25-34", 0.4686], ["35-44", 0.0829], ["45-64", 0.0112]],
     countries: [["Chile", 0.8981], ["Estados Unidos", 0.0268], ["Argentina", 0.0106], ["México", 0.0094], ["España", 0.0081]],
     cities: [["Santiago", 0.4111], ["Viña del Mar", 0.0279], ["Valparaíso", 0.0246], ["Iquique", 0.0168], ["Antofagasta", 0.0168]],
@@ -29,7 +29,7 @@ const DATA = {
   },
   valentinaelenaaa: {
     followers: 166700, er: 0.93, avgLikes: 1600,
-    genders: [["Femenino", 0.1671], ["Masculino", 0.8329]],
+    genders: [["Femenino", 0.0626], ["Masculino", 0.9374]], // likers
     ages: [["13-17", 0.0457], ["18-24", 0.3993], ["25-34", 0.415], ["35-44", 0.1138], ["45-64", 0.0261]],
     countries: [["Chile", 0.559], ["México", 0.1252], ["Argentina", 0.0467], ["Colombia", 0.042], ["Perú", 0.0323], ["Estados Unidos", 0.0292], ["Ecuador", 0.0288]],
     cities: [["Santiago", 0.1854], ["Ciudad de México", 0.0238], ["Puente Alto", 0.0193], ["Viña del Mar", 0.0142], ["Lima", 0.0137]],
@@ -39,7 +39,7 @@ const DATA = {
   },
   valentinafloresvf: {
     followers: 301500, er: 0.61, avgLikes: 1900,
-    genders: [["Femenino", 0.3828], ["Masculino", 0.6172]],
+    genders: [["Femenino", 0.6432], ["Masculino", 0.3568]], // likers
     ages: [["13-17", 0.0255], ["18-24", 0.2694], ["25-34", 0.4869], ["35-44", 0.1807], ["45-64", 0.0375]],
     countries: [["Chile", 0.8574], ["Estados Unidos", 0.0181], ["Argentina", 0.0166], ["México", 0.0162], ["Perú", 0.0154], ["Colombia", 0.0111], ["Brasil", 0.0101]],
     cities: [["Santiago", 0.2925], ["Viña del Mar", 0.0364], ["Antofagasta", 0.0179], ["Concepción", 0.0175], ["La Serena", 0.017]],

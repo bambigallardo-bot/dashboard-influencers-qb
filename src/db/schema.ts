@@ -45,6 +45,23 @@ export const igAccounts = pgTable("ig_accounts", {
   connectedAt: timestamp("connected_at", { withTimezone: true }),
 });
 
+// Reportería de la CUENTA propia de la marca (ej. @qb_restaurant) durante el
+// mes: seguidores, crecimiento, alcance del perfil, visitas, clics. Se puede
+// llenar a mano (IG Insights de QB) o, a futuro, vía la Graph API de QB.
+export const brandAccountStats = pgTable("brand_account_stats", {
+  id: serial("id").primaryKey(),
+  campaignId: integer("campaign_id").references(() => campaigns.id).notNull(),
+  periodMonth: text("period_month"),
+  username: text("username"),
+  followers: integer("followers"),
+  followerGrowth: integer("follower_growth"), // +/- en el mes
+  reach: integer("reach"),
+  profileViews: integer("profile_views"),
+  websiteClicks: integer("website_clicks"),
+  accountsEngaged: integer("accounts_engaged"),
+  capturedAt: timestamp("captured_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const campaigns = pgTable("campaigns", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
