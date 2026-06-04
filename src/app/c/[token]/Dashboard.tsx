@@ -115,7 +115,11 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
         <Kpi label="Impresiones" value={fmt(totals.impressions)} />
         <Kpi label="Video views" value={fmt(totals.videoViews)} />
         <Kpi label="Interacciones" value={fmt(totals.interactions)} />
-        <Kpi label="Guardados" value={fmt(totals.saves)} />
+        <Kpi
+          label="Engagement rate"
+          value={totals.engagementRate != null ? `${totals.engagementRate.toFixed(2)}%` : "—"}
+          sub="sobre alcance"
+        />
         <Kpi
           label="EMV (valor generado)"
           value={money(totals.emv)}
