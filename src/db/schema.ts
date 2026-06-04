@@ -62,6 +62,15 @@ export const brandAccountStats = pgTable("brand_account_stats", {
   capturedAt: timestamp("captured_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+// Conclusiones / resumen ejecutivo por campaña y mes (lo escribe el equipo).
+export const campaignSummaries = pgTable("campaign_summaries", {
+  id: serial("id").primaryKey(),
+  campaignId: integer("campaign_id").references(() => campaigns.id).notNull(),
+  periodMonth: text("period_month"),
+  conclusions: text("conclusions"),
+  capturedAt: timestamp("captured_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const campaigns = pgTable("campaigns", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),

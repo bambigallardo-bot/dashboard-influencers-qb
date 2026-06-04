@@ -72,7 +72,7 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
     };
   }, [token, month]);
 
-  const { campaign, totals, creators, series, audience, availableMonths, brandAccount, content, formatBreakdown, pillarBreakdown } = data;
+  const { campaign, totals, creators, series, audience, availableMonths, brandAccount, content, formatBreakdown, pillarBreakdown, highlights, conclusions } = data;
   const totalFmtViews = formatBreakdown.reduce((s, f) => s + f.views, 0) || 1;
   const countryData = audience.countries.map((c) => ({ label: c.label, value: +(c.weight * 100).toFixed(1) }));
   const ageData = audience.ages.map((a) => ({ label: a.label, value: +(a.weight * 100).toFixed(1) }));
@@ -87,7 +87,7 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
           <p className="text-sm uppercase tracking-wide text-indigo-600">{campaign.client ?? "Campaña"}</p>
           <h1 className="text-3xl font-bold">{campaign.name}</h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="no-print flex items-center gap-3">
           {availableMonths.length > 0 && (
             <select
               value={month ?? ""}
@@ -101,11 +101,32 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
               ))}
             </select>
           )}
+          <button
+            onClick={() => window.print()}
+            className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white"
+          >
+            Descargar PDF
+          </button>
           <p className="text-xs text-gray-400">
             Actualizado: {new Date(updatedAt).toLocaleString("es-CL")} · refresco 60s
           </p>
         </div>
       </header>
+
+      {/* Resumen ejecutivo: highlights automáticos + conclusiones del equipo */}
+      {(highlights.length > 0 || conclusions) && (
+        <section className="mb-6 rounded-xl border border-indigo-100 bg-indigo-50/50 p-5">
+          <h2 className="mb-3 font-semibold">Resumen ejecutivo</h2>
+          {highlights.length > 0 && (
+            <ul className="list-disc space-y-1 pl-5 text-sm text-gray-700">
+              {highlights.map((h, i) => (
+                <li key={i}>{h}</li>
+              ))}
+            </ul>
+          )}
+          {conclusions && <p className="mt-4 whitespace-pre-line text-sm text-gray-800">{conclusions}</p>}
+        </section>
+      )}
 
       {/* KPIs */}
       <section className="grid grid-cols-2 gap-4 md:grid-cols-4">

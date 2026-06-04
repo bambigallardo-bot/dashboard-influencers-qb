@@ -77,6 +77,31 @@ export default function AdminPage() {
   const [uploading, setUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState<string | null>(null);
 
+  // conclusiones / resumen ejecutivo
+  const [conclusions, setConclusions] = useState("");
+  async function saveConclusions() {
+    if (!savedKey || !campaignId || !month) {
+      setError("Elige campaña y mes.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setOk(null);
+    try {
+      const res = await fetch("/api/summary", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${savedKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ campaignId, periodMonth: month, conclusions }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || "error");
+      setOk("✅ Conclusiones guardadas.");
+    } catch (e: any) {
+      setError(String(e?.message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // cuenta de la marca (ej. QB)
   const [brand, setBrand] = useState<Record<string, string>>({});
 
@@ -511,6 +536,28 @@ export default function AdminPage() {
           className="rounded-lg bg-gray-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
         >
           Guardar cuenta de la marca
+        </button>
+      </div>
+
+      {/* Conclusiones / resumen ejecutivo */}
+      <div className="space-y-3 rounded-xl border bg-white p-5 shadow-sm">
+        <h2 className="text-sm font-semibold text-gray-600">Conclusiones / resumen ejecutivo</h2>
+        <p className="text-xs text-gray-400">
+          Texto que aparece arriba en el dashboard del cliente (además, hay highlights automáticos sacados de los datos).
+        </p>
+        <textarea
+          value={conclusions}
+          onChange={(e) => setConclusions(e.target.value)}
+          rows={6}
+          placeholder="Ej: La campaña always-on de mayo superó las metas de awareness, con foco en stories de creadoras chilenas…"
+          className="w-full rounded-lg border px-3 py-2 text-sm"
+        />
+        <button
+          onClick={saveConclusions}
+          disabled={busy}
+          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+        >
+          Guardar conclusiones
         </button>
       </div>
 

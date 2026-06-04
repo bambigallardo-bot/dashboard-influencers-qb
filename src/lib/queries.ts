@@ -59,6 +59,8 @@ export type CampaignView = {
   content: ContentItem[];
   formatBreakdown: { format: string; views: number; interactions: number; count: number }[];
   pillarBreakdown: { pillar: string; views: number; interactions: number; count: number }[];
+  highlights: string[]; // resumen automático sacado de los datos
+  conclusions: string | null; // texto que escribe el equipo
   availableMonths: string[]; // "2026-06", … para el selector de mes
   selectedMonth: string | null;
   generatedAt: string;
@@ -186,6 +188,15 @@ export async function getCampaignByToken(token: string, month?: string | null): 
       }
     : null;
 
+  // Conclusiones / resumen ejecutivo del mes (lo escribe el equipo).
+  const sumRows = await db
+    .select()
+    .from(schema.campaignSummaries)
+    .where(and(eq(schema.campaignSummaries.campaignId, campaign.id), monthFilter(schema.campaignSummaries.periodMonth)))
+    .orderBy(desc(schema.campaignSummaries.capturedAt))
+    .limit(1);
+  const conclusions = sumRows[0]?.conclusions ?? null;
+
   const emptyView: CampaignView = {
     campaign: { name: campaign.name, client: campaign.client, status: campaign.status },
     totals: { followers: 0, likes: 0, comments: 0, shares: 0, saves: 0, interactions: 0, reach: 0, impressions: 0, videoViews: 0, emv: 0, creatorCost: 0, emvRoi: null, engagementRate: null, stickerTaps: 0, replies: 0, followersGained: 0, followersLost: 0, followerNet: 0, posts: 0, creators: 0 },
@@ -196,6 +207,8 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     content: [],
     formatBreakdown: [],
     pillarBreakdown: [],
+    highlights: [],
+    conclusions,
     availableMonths,
     selectedMonth,
     generatedAt: new Date().toISOString(),
@@ -407,6 +420,30 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     : [];
   content.sort((a, b) => b.views - a.views);
 
+  // Highlights automáticos (resumen sacado de los datos).
+  const nf = (n: number) => n.toLocaleString("es-CL");
+  const highlights: string[] = [];
+  highlights.push(`Alcance total de ${nf(totals.reach)} con ${totals.creators} creators y ${content.length || totals.posts} piezas de contenido.`);
+  if (totals.emv) highlights.push(`Valor generado (EMV) de CLP ${nf(totals.emv)}${totals.emvRoi ? `, ${totals.emvRoi.toFixed(1)}× la inversión` : ""}.`);
+  if (totals.engagementRate != null) highlights.push(`Engagement rate de ${totals.engagementRate.toFixed(2)}% sobre el alcance.`);
+  if (audience.countries[0] || audience.genders[0] || audience.ages[0]) {
+    const parts: string[] = [];
+    if (audience.countries[0]) parts.push(`${audience.countries[0].label} (${(audience.countries[0].weight * 100).toFixed(0)}%)`);
+    if (audience.genders[0]) parts.push(audience.genders[0].label.toLowerCase());
+    if (audience.ages[0]) parts.push(`${audience.ages[0].label} años`);
+    highlights.push(`Audiencia mayoritariamente de ${parts.join(", ")}.`);
+  }
+  if (formatBreakdown[0]) {
+    const totalV = formatBreakdown.reduce((s, f) => s + f.views, 0) || 1;
+    highlights.push(`Formato más visto: ${formatBreakdown[0].format} (${((formatBreakdown[0].views / totalV) * 100).toFixed(0)}% de las views).`);
+  }
+  if (brandAccount?.followers) {
+    highlights.push(
+      `La cuenta @${brandAccount.username ?? "de la marca"} suma ${nf(brandAccount.followers)} seguidores` +
+        (brandAccount.profileViews ? ` y registró ${nf(brandAccount.profileViews)} visitas al perfil.` : "."),
+    );
+  }
+
   return {
     campaign: { name: campaign.name, client: campaign.client, status: campaign.status },
     totals,
@@ -417,6 +454,8 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     content,
     formatBreakdown,
     pillarBreakdown,
+    highlights,
+    conclusions,
     availableMonths,
     selectedMonth,
     generatedAt: new Date().toISOString(),
