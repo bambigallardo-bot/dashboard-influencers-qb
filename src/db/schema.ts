@@ -103,6 +103,8 @@ export const posts = pgTable(
     permalink: text("permalink"),
     caption: text("caption"),
     postedAt: timestamp("posted_at", { withTimezone: true }),
+    pillar: text("pillar"), // concepto/pilar (ej. Diseño, Editor AI, IP69)
+    periodMonth: text("period_month"), // "2026-06" para filtrar contenido por mes
     source: text("source").notNull().default("graph_api"),
   },
   (t) => ({

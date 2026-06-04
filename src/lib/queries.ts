@@ -52,10 +52,37 @@ export type CampaignView = {
   series: { date: string; likes: number; comments: number; reach: number }[];
   audience: CombinedAudience;
   brandAccount: BrandAccount | null;
+  content: ContentItem[];
+  formatBreakdown: { format: string; views: number; interactions: number; count: number }[];
+  pillarBreakdown: { pillar: string; views: number; interactions: number; count: number }[];
   availableMonths: string[]; // "2026-06", … para el selector de mes
   selectedMonth: string | null;
   generatedAt: string;
 };
+
+export type ContentItem = {
+  handle: string;
+  format: string; // Reels / Stories / Carrusel / Posts
+  mediaType: string | null;
+  pillar: string | null;
+  postedAt: string | null;
+  permalink: string | null;
+  views: number;
+  reach: number;
+  interactions: number;
+  likes: number;
+  comments: number;
+  shares: number;
+  saves: number;
+};
+
+function formatKind(mediaType: string | null): string {
+  const t = (mediaType ?? "").toUpperCase();
+  if (t.includes("STORY") || t.includes("HISTORIA")) return "Stories";
+  if (t.includes("REEL") || t.includes("VIDEO")) return "Reels";
+  if (t.includes("CAROUSEL") || t.includes("CARRUS")) return "Carrusel";
+  return "Posts";
+}
 
 export type BrandAccount = {
   username: string | null;
@@ -162,6 +189,9 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     series: [],
     audience: EMPTY_AUDIENCE,
     brandAccount,
+    content: [],
+    formatBreakdown: [],
+    pillarBreakdown: [],
     availableMonths,
     selectedMonth,
     generatedAt: new Date().toISOString(),
@@ -172,6 +202,14 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     .select()
     .from(schema.creators)
     .where(inArray(schema.creators.id, creatorIds));
+
+  // Posts (piezas de contenido) del mes, para el desglose por formato/pilar.
+  const postRows = await db
+    .select()
+    .from(schema.posts)
+    .where(and(inArray(schema.posts.creatorId, creatorIds), monthFilter(schema.posts.periodMonth)));
+  const postById = new Map(postRows.map((p) => [p.id, p]));
+  const content: ContentItem[] = [];
 
   // Demografía: el desglose más reciente por creator (uno por creator).
   const audienceRows = await db
@@ -210,13 +248,37 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     for (const s of snaps) {
       if (s.postId != null && !byPost.has(s.postId)) byPost.set(s.postId, s);
     }
-    let likes = accountSnap?.likes ?? 0;
-    let comments = accountSnap?.comments ?? 0;
-    let shares = accountSnap?.shares ?? 0;
-    let saves = accountSnap?.saves ?? 0;
-    let reach = accountSnap?.reach ?? 0;
-    let impressions = accountSnap?.impressions ?? 0;
-    let videoViews = accountSnap?.videoViews ?? 0;
+    // Cada post = una pieza de contenido para el desglose por formato/pilar.
+    for (const [postId, s] of byPost) {
+      const p = postById.get(postId);
+      const views = s.videoViews ?? s.impressions ?? s.reach ?? 0;
+      content.push({
+        handle: c.handle,
+        format: formatKind(p?.mediaType ?? null),
+        mediaType: p?.mediaType ?? null,
+        pillar: p?.pillar ?? null,
+        postedAt: p?.postedAt?.toISOString() ?? null,
+        permalink: p?.permalink ?? null,
+        views,
+        reach: s.reach ?? 0,
+        likes: s.likes ?? 0,
+        comments: s.comments ?? 0,
+        shares: s.shares ?? 0,
+        saves: s.saves ?? 0,
+        interactions: (s.likes ?? 0) + (s.comments ?? 0) + (s.shares ?? 0) + (s.saves ?? 0),
+      });
+    }
+    // Evita doble conteo: si hay piezas (posts), los de engagement/alcance salen
+    // SOLO de las piezas; si no, del agregado a nivel cuenta. EMV y costo se
+    // toman de la cuenta + piezas (no se solapan).
+    const hasPosts = byPost.size > 0;
+    let likes = hasPosts ? 0 : accountSnap?.likes ?? 0;
+    let comments = hasPosts ? 0 : accountSnap?.comments ?? 0;
+    let shares = hasPosts ? 0 : accountSnap?.shares ?? 0;
+    let saves = hasPosts ? 0 : accountSnap?.saves ?? 0;
+    let reach = hasPosts ? 0 : accountSnap?.reach ?? 0;
+    let impressions = hasPosts ? 0 : accountSnap?.impressions ?? 0;
+    let videoViews = hasPosts ? 0 : accountSnap?.videoViews ?? 0;
     let emv = accountSnap?.emv ?? 0;
     let creatorCost = accountSnap?.creatorCost ?? 0;
     for (const s of byPost.values()) {
@@ -303,6 +365,25 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     emvRoi: agg.creatorCost > 0 ? agg.emv / agg.creatorCost : null,
   };
 
+  // Desglose por formato (Reels/Stories/Carrusel) y por pilar.
+  const groupBy = (key: "format" | "pillar") => {
+    const m = new Map<string, { views: number; interactions: number; count: number }>();
+    for (const item of content) {
+      const k = (key === "pillar" ? item.pillar : item.format) || (key === "pillar" ? "Sin pilar" : "Otros");
+      const g = m.get(k) ?? { views: 0, interactions: 0, count: 0 };
+      g.views += item.views;
+      g.interactions += item.interactions;
+      g.count += 1;
+      m.set(k, g);
+    }
+    return [...m.entries()].map(([k, v]) => ({ [key]: k, ...v })).sort((a, b) => b.views - a.views);
+  };
+  const formatBreakdown = groupBy("format") as { format: string; views: number; interactions: number; count: number }[];
+  const pillarBreakdown = content.some((c) => c.pillar)
+    ? (groupBy("pillar") as { pillar: string; views: number; interactions: number; count: number }[])
+    : [];
+  content.sort((a, b) => b.views - a.views);
+
   return {
     campaign: { name: campaign.name, client: campaign.client, status: campaign.status },
     totals,
@@ -310,6 +391,9 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     series,
     audience,
     brandAccount,
+    content,
+    formatBreakdown,
+    pillarBreakdown,
     availableMonths,
     selectedMonth,
     generatedAt: new Date().toISOString(),

@@ -44,6 +44,12 @@ async function ingestRow(row: Row) {
   let postId: number | null = null;
   const permalink = row.permalink ? String(row.permalink) : null;
   if (permalink) {
+    const postFields = {
+      mediaType: row.mediaType ? String(row.mediaType) : null,
+      pillar: row.pillar ? String(row.pillar) : null,
+      periodMonth: row.periodMonth ? String(row.periodMonth) : null,
+      postedAt: row.postedAt ? new Date(String(row.postedAt)) : null,
+    };
     const [post] = await db
       .insert(schema.posts)
       .values({
@@ -51,12 +57,12 @@ async function ingestRow(row: Row) {
         platform,
         permalink,
         externalMediaId: permalink, // sin media_id real, usamos el permalink como clave
-        mediaType: row.mediaType ? String(row.mediaType) : null,
         source: "manual",
+        ...postFields,
       })
       .onConflictDoUpdate({
         target: [schema.posts.externalMediaId, schema.posts.platform],
-        set: { permalink },
+        set: { permalink, ...postFields },
       })
       .returning();
     postId = post.id;

@@ -59,6 +59,11 @@ export default function AdminPage() {
   const [handle, setHandle] = useState("");
   const [enteredBy, setEnteredBy] = useState("");
   const [metrics, setMetrics] = useState<Record<string, string>>({});
+  // pieza de contenido (opcional): si se llena permalink, crea un post
+  const [permalink, setPermalink] = useState("");
+  const [mediaType, setMediaType] = useState("");
+  const [postedAt, setPostedAt] = useState("");
+  const [pillar, setPillar] = useState("");
   const [countries, setCountries] = useState("");
   const [ages, setAges] = useState("");
   const [genders, setGenders] = useState("");
@@ -178,9 +183,15 @@ export default function AdminPage() {
         headers: { Authorization: `Bearer ${savedKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ campaignId, periodMonth: month, creators: [h] }),
       });
-      // 2) métricas
+      // 2) métricas (+ pieza de contenido si se llenó permalink)
       const metricBody: Record<string, unknown> = { handle: h, periodMonth: month, enteredBy };
       for (const [k] of METRICS) if (metrics[k]) metricBody[k] = Number(metrics[k]);
+      if (permalink) {
+        metricBody.permalink = permalink;
+        if (mediaType) metricBody.mediaType = mediaType;
+        if (postedAt) metricBody.postedAt = postedAt;
+        if (pillar) metricBody.pillar = pillar;
+      }
       await fetch("/api/manual", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -211,6 +222,10 @@ export default function AdminPage() {
       setAges("");
       setGenders("");
       setHandle("");
+      setPermalink("");
+      setMediaType("");
+      setPostedAt("");
+      setPillar("");
       loadCampaigns(savedKey);
     } catch (e: any) {
       setError(String(e?.message ?? e));
@@ -342,6 +357,56 @@ export default function AdminPage() {
                 />
               </label>
             ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="text-sm font-medium text-gray-600">
+            Pieza de contenido (opcional) — si la llenas, las métricas de arriba se asocian a este post
+          </legend>
+          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <label className="col-span-2 text-xs text-gray-500 sm:col-span-1">
+              Formato
+              <select
+                value={mediaType}
+                onChange={(e) => setMediaType(e.target.value)}
+                className="mt-1 w-full rounded-lg border px-2 py-1.5 text-sm text-gray-900"
+              >
+                <option value="">—</option>
+                <option value="REEL">Reel</option>
+                <option value="STORY">Story</option>
+                <option value="CAROUSEL">Carrusel</option>
+                <option value="IMAGE">Post/Foto</option>
+                <option value="VIDEO">Video</option>
+              </select>
+            </label>
+            <label className="text-xs text-gray-500">
+              Fecha
+              <input
+                type="date"
+                value={postedAt}
+                onChange={(e) => setPostedAt(e.target.value)}
+                className="mt-1 w-full rounded-lg border px-2 py-1.5 text-sm text-gray-900"
+              />
+            </label>
+            <label className="text-xs text-gray-500">
+              Pilar/concepto
+              <input
+                value={pillar}
+                onChange={(e) => setPillar(e.target.value)}
+                placeholder="ej. Diseño"
+                className="mt-1 w-full rounded-lg border px-2 py-1.5 text-sm text-gray-900"
+              />
+            </label>
+            <label className="col-span-2 text-xs text-gray-500 sm:col-span-4">
+              Link del post (permalink)
+              <input
+                value={permalink}
+                onChange={(e) => setPermalink(e.target.value)}
+                placeholder="https://www.instagram.com/p/..."
+                className="mt-1 w-full rounded-lg border px-2 py-1.5 text-sm text-gray-900"
+              />
+            </label>
           </div>
         </fieldset>
 

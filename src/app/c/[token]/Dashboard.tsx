@@ -72,7 +72,8 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
     };
   }, [token, month]);
 
-  const { campaign, totals, creators, series, audience, availableMonths, brandAccount } = data;
+  const { campaign, totals, creators, series, audience, availableMonths, brandAccount, content, formatBreakdown, pillarBreakdown } = data;
+  const totalFmtViews = formatBreakdown.reduce((s, f) => s + f.views, 0) || 1;
   const countryData = audience.countries.map((c) => ({ label: c.label, value: +(c.weight * 100).toFixed(1) }));
   const ageData = audience.ages.map((a) => ({ label: a.label, value: +(a.weight * 100).toFixed(1) }));
   const genderData = audience.genders.map((g) => ({ label: g.label, value: +(g.weight * 100).toFixed(1) }));
@@ -287,6 +288,78 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
           </table>
         </div>
       </section>
+
+      {/* Desglose por formato (Reels / Stories / Carrusel) */}
+      {formatBreakdown.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-4 font-semibold">Desglose por formato</h2>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="rounded-xl border bg-white p-4 shadow-sm">
+              <ul className="space-y-3">
+                {formatBreakdown.map((f) => (
+                  <li key={f.format} className="text-sm">
+                    <div className="mb-1 flex justify-between">
+                      <span className="font-medium">{f.format} <span className="text-gray-400">· {f.count} pzas.</span></span>
+                      <span className="text-gray-500">{fmt(f.views)} views · {((f.views / totalFmtViews) * 100).toFixed(0)}%</span>
+                    </div>
+                    <div className="h-2 w-full rounded bg-gray-100">
+                      <div className="h-2 rounded bg-indigo-500" style={{ width: `${(f.views / totalFmtViews) * 100}%` }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {pillarBreakdown.length > 0 && (
+              <RankList
+                title="Por pilar / concepto (views)"
+                rows={pillarBreakdown.map((p) => ({ label: p.pillar, weight: p.views / totalFmtViews }))}
+                color="#0ea5e9"
+              />
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Contenido de la campaña — pieza por pieza */}
+      {content.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-4 font-semibold">Contenido de la campaña ({content.length} piezas)</h2>
+          <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-left text-gray-500">
+                <tr>
+                  <th className="p-3">Creator</th>
+                  <th className="p-3">Formato</th>
+                  <th className="p-3">Fecha</th>
+                  <th className="p-3 text-right">Views</th>
+                  <th className="p-3 text-right">Alcance</th>
+                  <th className="p-3 text-right">Interacciones</th>
+                  <th className="p-3">Pilar</th>
+                  <th className="p-3">Link</th>
+                </tr>
+              </thead>
+              <tbody>
+                {content.map((it, i) => (
+                  <tr key={i} className="border-t">
+                    <td className="p-3 font-medium">@{it.handle}</td>
+                    <td className="p-3">{it.format}</td>
+                    <td className="p-3">{it.postedAt ? new Date(it.postedAt).toLocaleDateString("es-CL") : "—"}</td>
+                    <td className="p-3 text-right">{fmt(it.views)}</td>
+                    <td className="p-3 text-right">{fmt(it.reach)}</td>
+                    <td className="p-3 text-right">{fmt(it.interactions)}</td>
+                    <td className="p-3">{it.pillar ?? "—"}</td>
+                    <td className="p-3">
+                      {it.permalink ? (
+                        <a href={it.permalink} target="_blank" className="text-indigo-600 underline">ver</a>
+                      ) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <footer className="mt-10 text-center text-xs text-gray-400">
         Grupo Copylab · datos combinados (conectado + manual + Modash)
