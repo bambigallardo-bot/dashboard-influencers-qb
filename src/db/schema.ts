@@ -133,6 +133,7 @@ export const metricSnapshots = pgTable(
     videoViews: integer("video_views"),
     engagementRate: doublePrecision("engagement_rate"),
     emv: integer("emv"), // Earned Media Value (en la moneda del cliente, ej. CLP)
+    creatorCost: integer("creator_cost"), // inversión pagada al creator (para ROI)
 
     periodMonth: text("period_month"), // "2026-06" para datos manuales por mes
     enteredBy: text("entered_by"), // quién cargó el dato manual

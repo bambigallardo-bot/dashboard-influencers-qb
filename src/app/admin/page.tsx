@@ -39,7 +39,10 @@ const METRICS = [
   ["videoViews", "Video views"],
   ["likes", "Likes"],
   ["comments", "Comentarios"],
+  ["shares", "Shares"],
+  ["saves", "Guardados"],
   ["emv", "EMV (CLP)"],
+  ["creatorCost", "Inversión/canje (CLP)"],
 ] as const;
 
 export default function AdminPage() {

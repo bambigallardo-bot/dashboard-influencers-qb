@@ -14,10 +14,13 @@ export type CreatorCard = {
   followers: number | null;
   totalLikes: number;
   totalComments: number;
+  totalShares: number;
+  totalSaves: number;
   totalReach: number;
   totalImpressions: number;
   totalVideoViews: number;
   emv: number;
+  creatorCost: number;
   engagementRate: number | null; // ER del perfil (PDF)
   posts: number;
   lastUpdate: string | null;
@@ -44,7 +47,7 @@ const DIM_TOP: Record<string, number> = { countries: 8, ages: 8, genders: 3, cit
 
 export type CampaignView = {
   campaign: { name: string; client: string | null; status: string };
-  totals: { followers: number; likes: number; comments: number; reach: number; impressions: number; videoViews: number; emv: number; posts: number; creators: number };
+  totals: { followers: number; likes: number; comments: number; shares: number; saves: number; interactions: number; reach: number; impressions: number; videoViews: number; emv: number; creatorCost: number; emvRoi: number | null; posts: number; creators: number };
   creators: CreatorCard[];
   series: { date: string; likes: number; comments: number; reach: number }[];
   audience: CombinedAudience;
@@ -154,7 +157,7 @@ export async function getCampaignByToken(token: string, month?: string | null): 
 
   const emptyView: CampaignView = {
     campaign: { name: campaign.name, client: campaign.client, status: campaign.status },
-    totals: { followers: 0, likes: 0, comments: 0, reach: 0, impressions: 0, videoViews: 0, emv: 0, posts: 0, creators: 0 },
+    totals: { followers: 0, likes: 0, comments: 0, shares: 0, saves: 0, interactions: 0, reach: 0, impressions: 0, videoViews: 0, emv: 0, creatorCost: 0, emvRoi: null, posts: 0, creators: 0 },
     creators: [],
     series: [],
     audience: EMPTY_AUDIENCE,
@@ -209,17 +212,23 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     }
     let likes = accountSnap?.likes ?? 0;
     let comments = accountSnap?.comments ?? 0;
+    let shares = accountSnap?.shares ?? 0;
+    let saves = accountSnap?.saves ?? 0;
     let reach = accountSnap?.reach ?? 0;
     let impressions = accountSnap?.impressions ?? 0;
     let videoViews = accountSnap?.videoViews ?? 0;
     let emv = accountSnap?.emv ?? 0;
+    let creatorCost = accountSnap?.creatorCost ?? 0;
     for (const s of byPost.values()) {
       likes += s.likes ?? 0;
       comments += s.comments ?? 0;
+      shares += s.shares ?? 0;
+      saves += s.saves ?? 0;
       reach += s.reach ?? 0;
       impressions += s.impressions ?? 0;
       videoViews += s.videoViews ?? 0;
       emv += s.emv ?? 0;
+      creatorCost += s.creatorCost ?? 0;
     }
 
     cards.push({
@@ -231,10 +240,13 @@ export async function getCampaignByToken(token: string, month?: string | null): 
       followers: accountSnap?.followers ?? null,
       totalLikes: likes,
       totalComments: comments,
+      totalShares: shares,
+      totalSaves: saves,
       totalReach: reach,
       totalImpressions: impressions,
       totalVideoViews: videoViews,
       emv,
+      creatorCost,
       engagementRate: (latestAudience.get(c.id) as any)?.engagementRate ?? null,
       posts: byPost.size,
       lastUpdate: snaps[0]?.snapshotAt?.toISOString() ?? null,
@@ -267,20 +279,29 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, v]) => ({ date, ...v }));
 
-  const totals = cards.reduce(
+  const agg = cards.reduce(
     (acc, c) => ({
       followers: acc.followers + (c.followers ?? 0),
       likes: acc.likes + c.totalLikes,
       comments: acc.comments + c.totalComments,
+      shares: acc.shares + c.totalShares,
+      saves: acc.saves + c.totalSaves,
       reach: acc.reach + c.totalReach,
       impressions: acc.impressions + c.totalImpressions,
       videoViews: acc.videoViews + c.totalVideoViews,
       emv: acc.emv + c.emv,
+      creatorCost: acc.creatorCost + c.creatorCost,
       posts: acc.posts + c.posts,
       creators: acc.creators + 1,
     }),
-    { followers: 0, likes: 0, comments: 0, reach: 0, impressions: 0, videoViews: 0, emv: 0, posts: 0, creators: 0 },
+    { followers: 0, likes: 0, comments: 0, shares: 0, saves: 0, reach: 0, impressions: 0, videoViews: 0, emv: 0, creatorCost: 0, posts: 0, creators: 0 },
   );
+  const totals = {
+    ...agg,
+    interactions: agg.likes + agg.comments + agg.shares + agg.saves,
+    // ROI de EMV solo si hubo inversión (cash o valor de canje). Si es canje $0, null.
+    emvRoi: agg.creatorCost > 0 ? agg.emv / agg.creatorCost : null,
+  };
 
   return {
     campaign: { name: campaign.name, client: campaign.client, status: campaign.status },

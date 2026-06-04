@@ -113,9 +113,13 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
         <Kpi label="Alcance" value={fmt(totals.reach)} />
         <Kpi label="Impresiones" value={fmt(totals.impressions)} />
         <Kpi label="Video views" value={fmt(totals.videoViews)} />
-        <Kpi label="Likes" value={fmt(totals.likes)} />
-        <Kpi label="Comentarios" value={fmt(totals.comments)} />
-        <Kpi label="EMV" value={money(totals.emv)} />
+        <Kpi label="Interacciones" value={fmt(totals.interactions)} />
+        <Kpi label="Guardados" value={fmt(totals.saves)} />
+        <Kpi
+          label="EMV (valor generado)"
+          value={money(totals.emv)}
+          sub={totals.emvRoi ? `${totals.emvRoi.toFixed(1)}× la inversión` : undefined}
+        />
       </section>
 
       {/* Cuenta de la marca en Instagram (ej. @qb_restaurant) */}
@@ -246,6 +250,9 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
                 <th className="p-3 text-right">ER%</th>
                 <th className="p-3 text-right">Likes</th>
                 <th className="p-3 text-right">Coment.</th>
+                <th className="p-3 text-right">Shares</th>
+                <th className="p-3 text-right">Guard.</th>
+                <th className="p-3 text-right">Inversión</th>
                 <th className="p-3 text-right">EMV</th>
               </tr>
             </thead>
@@ -263,12 +270,15 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
                   <td className="p-3 text-right">{c.engagementRate != null ? `${c.engagementRate.toFixed(2)}%` : "—"}</td>
                   <td className="p-3 text-right">{fmt(c.totalLikes)}</td>
                   <td className="p-3 text-right">{fmt(c.totalComments)}</td>
+                  <td className="p-3 text-right">{fmt(c.totalShares)}</td>
+                  <td className="p-3 text-right">{fmt(c.totalSaves)}</td>
+                  <td className="p-3 text-right">{c.creatorCost ? money(c.creatorCost) : "Canje"}</td>
                   <td className="p-3 text-right">{money(c.emv)}</td>
                 </tr>
               ))}
               {creators.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-gray-400">
+                  <td colSpan={11} className="p-8 text-center text-gray-400">
                     Sin creators asignados a esta campaña todavía.
                   </td>
                 </tr>
@@ -285,11 +295,12 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
   );
 }
 
-function Kpi({ label, value }: { label: string; value: string }) {
+function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="rounded-xl border bg-white p-4 shadow-sm">
       <p className="text-xs text-gray-500">{label}</p>
       <p className="mt-1 text-2xl font-bold">{value}</p>
+      {sub && <p className="mt-0.5 text-xs font-medium text-emerald-600">{sub}</p>}
     </div>
   );
 }
