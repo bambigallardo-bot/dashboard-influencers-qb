@@ -136,6 +136,10 @@ export const metricSnapshots = pgTable(
     engagementRate: doublePrecision("engagement_rate"),
     emv: integer("emv"), // Earned Media Value (en la moneda del cliente, ej. CLP)
     creatorCost: integer("creator_cost"), // inversión pagada al creator (para ROI)
+    followersGained: integer("followers_gained"), // seguidores ganados en el periodo
+    followersLost: integer("followers_lost"),
+    stickerTaps: integer("sticker_taps"), // toques a stickers en stories
+    replies: integer("replies"), // respuestas a stories
 
     periodMonth: text("period_month"), // "2026-06" para datos manuales por mes
     enteredBy: text("entered_by"), // quién cargó el dato manual

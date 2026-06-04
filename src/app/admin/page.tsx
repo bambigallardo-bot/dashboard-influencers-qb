@@ -41,8 +41,12 @@ const METRICS = [
   ["comments", "Comentarios"],
   ["shares", "Shares"],
   ["saves", "Guardados"],
+  ["stickerTaps", "Sticker taps"],
+  ["replies", "Respuestas (stories)"],
   ["emv", "EMV (CLP)"],
   ["creatorCost", "Inversión/canje (CLP)"],
+  ["followersGained", "Seguidores ganados"],
+  ["followersLost", "Seguidores perdidos"],
 ] as const;
 
 export default function AdminPage() {

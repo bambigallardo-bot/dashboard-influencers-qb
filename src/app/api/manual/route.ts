@@ -16,6 +16,7 @@ import { db, schema } from "@/db";
 const NUMERIC = [
   "followers", "profileViews", "likes", "comments", "shares",
   "saves", "reach", "impressions", "videoViews", "emv", "creatorCost",
+  "followersGained", "followersLost", "stickerTaps", "replies",
 ] as const;
 
 type Row = Record<string, string | number | null | undefined>;

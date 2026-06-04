@@ -21,6 +21,10 @@ export type CreatorCard = {
   totalVideoViews: number;
   emv: number;
   creatorCost: number;
+  stickerTaps: number;
+  replies: number;
+  followersGained: number;
+  followersLost: number;
   engagementRate: number | null; // ER del perfil (PDF)
   posts: number;
   lastUpdate: string | null;
@@ -47,7 +51,7 @@ const DIM_TOP: Record<string, number> = { countries: 8, ages: 8, genders: 3, cit
 
 export type CampaignView = {
   campaign: { name: string; client: string | null; status: string };
-  totals: { followers: number; likes: number; comments: number; shares: number; saves: number; interactions: number; reach: number; impressions: number; videoViews: number; emv: number; creatorCost: number; emvRoi: number | null; posts: number; creators: number };
+  totals: { followers: number; likes: number; comments: number; shares: number; saves: number; interactions: number; reach: number; impressions: number; videoViews: number; emv: number; creatorCost: number; emvRoi: number | null; stickerTaps: number; replies: number; followersGained: number; followersLost: number; followerNet: number; posts: number; creators: number };
   creators: CreatorCard[];
   series: { date: string; likes: number; comments: number; reach: number }[];
   audience: CombinedAudience;
@@ -184,7 +188,7 @@ export async function getCampaignByToken(token: string, month?: string | null): 
 
   const emptyView: CampaignView = {
     campaign: { name: campaign.name, client: campaign.client, status: campaign.status },
-    totals: { followers: 0, likes: 0, comments: 0, shares: 0, saves: 0, interactions: 0, reach: 0, impressions: 0, videoViews: 0, emv: 0, creatorCost: 0, emvRoi: null, posts: 0, creators: 0 },
+    totals: { followers: 0, likes: 0, comments: 0, shares: 0, saves: 0, interactions: 0, reach: 0, impressions: 0, videoViews: 0, emv: 0, creatorCost: 0, emvRoi: null, stickerTaps: 0, replies: 0, followersGained: 0, followersLost: 0, followerNet: 0, posts: 0, creators: 0 },
     creators: [],
     series: [],
     audience: EMPTY_AUDIENCE,
@@ -279,8 +283,13 @@ export async function getCampaignByToken(token: string, month?: string | null): 
     let reach = hasPosts ? 0 : accountSnap?.reach ?? 0;
     let impressions = hasPosts ? 0 : accountSnap?.impressions ?? 0;
     let videoViews = hasPosts ? 0 : accountSnap?.videoViews ?? 0;
+    let stickerTaps = hasPosts ? 0 : accountSnap?.stickerTaps ?? 0;
+    let replies = hasPosts ? 0 : accountSnap?.replies ?? 0;
     let emv = accountSnap?.emv ?? 0;
     let creatorCost = accountSnap?.creatorCost ?? 0;
+    // Balance de seguidores: siempre a nivel cuenta (no por pieza).
+    const followersGained = accountSnap?.followersGained ?? 0;
+    const followersLost = accountSnap?.followersLost ?? 0;
     for (const s of byPost.values()) {
       likes += s.likes ?? 0;
       comments += s.comments ?? 0;
@@ -289,6 +298,8 @@ export async function getCampaignByToken(token: string, month?: string | null): 
       reach += s.reach ?? 0;
       impressions += s.impressions ?? 0;
       videoViews += s.videoViews ?? 0;
+      stickerTaps += s.stickerTaps ?? 0;
+      replies += s.replies ?? 0;
       emv += s.emv ?? 0;
       creatorCost += s.creatorCost ?? 0;
     }
@@ -309,6 +320,10 @@ export async function getCampaignByToken(token: string, month?: string | null): 
       totalVideoViews: videoViews,
       emv,
       creatorCost,
+      stickerTaps,
+      replies,
+      followersGained,
+      followersLost,
       engagementRate: (latestAudience.get(c.id) as any)?.engagementRate ?? null,
       posts: byPost.size,
       lastUpdate: snaps[0]?.snapshotAt?.toISOString() ?? null,
@@ -353,16 +368,21 @@ export async function getCampaignByToken(token: string, month?: string | null): 
       videoViews: acc.videoViews + c.totalVideoViews,
       emv: acc.emv + c.emv,
       creatorCost: acc.creatorCost + c.creatorCost,
+      stickerTaps: acc.stickerTaps + c.stickerTaps,
+      replies: acc.replies + c.replies,
+      followersGained: acc.followersGained + c.followersGained,
+      followersLost: acc.followersLost + c.followersLost,
       posts: acc.posts + c.posts,
       creators: acc.creators + 1,
     }),
-    { followers: 0, likes: 0, comments: 0, shares: 0, saves: 0, reach: 0, impressions: 0, videoViews: 0, emv: 0, creatorCost: 0, posts: 0, creators: 0 },
+    { followers: 0, likes: 0, comments: 0, shares: 0, saves: 0, reach: 0, impressions: 0, videoViews: 0, emv: 0, creatorCost: 0, stickerTaps: 0, replies: 0, followersGained: 0, followersLost: 0, posts: 0, creators: 0 },
   );
   const totals = {
     ...agg,
     interactions: agg.likes + agg.comments + agg.shares + agg.saves,
     // ROI de EMV solo si hubo inversión (cash o valor de canje). Si es canje $0, null.
     emvRoi: agg.creatorCost > 0 ? agg.emv / agg.creatorCost : null,
+    followerNet: agg.followersGained - agg.followersLost,
   };
 
   // Desglose por formato (Reels/Stories/Carrusel) y por pilar.

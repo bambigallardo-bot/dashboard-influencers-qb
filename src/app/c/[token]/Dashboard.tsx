@@ -361,6 +361,23 @@ export default function Dashboard({ token, initial }: { token: string; initial: 
         </section>
       )}
 
+      {/* Interacciones detalladas y balance de seguidores */}
+      {(totals.stickerTaps > 0 || totals.replies > 0 || totals.followersGained > 0 || totals.followersLost > 0) && (
+        <section className="mt-8">
+          <h2 className="mb-4 font-semibold">Interacciones detalladas y seguidores</h2>
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
+            <Kpi label="Sticker taps" value={fmt(totals.stickerTaps)} />
+            <Kpi label="Respuestas (stories)" value={fmt(totals.replies)} />
+            <Kpi label="Seguidores ganados" value={`+${fmt(totals.followersGained)}`} />
+            <Kpi label="Seguidores perdidos" value={`-${fmt(totals.followersLost)}`} />
+            <Kpi
+              label="Balance neto"
+              value={`${totals.followerNet >= 0 ? "+" : ""}${fmt(totals.followerNet)}`}
+            />
+          </div>
+        </section>
+      )}
+
       <footer className="mt-10 text-center text-xs text-gray-400">
         Grupo Copylab · datos combinados (conectado + manual + Modash)
       </footer>
