@@ -30,7 +30,11 @@ export async function POST(req: NextRequest) {
     }
 
     const token = decryptToken(c.brandTokenEnc);
-    const ins = await fetchBrandInsights(c.brandIgUserId, token);
+
+    // Rango = últimos 28 días (la API limita reach diario a ~30 días por llamada).
+    const now = Math.floor(Date.now() / 1000);
+    const range = { since: now - 28 * 86400, until: now };
+    const ins = await fetchBrandInsights(c.brandIgUserId, token, range);
 
     await db.insert(schema.brandAccountStats).values({
       campaignId: c.id,

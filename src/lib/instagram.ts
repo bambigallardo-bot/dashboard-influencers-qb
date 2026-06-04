@@ -95,8 +95,14 @@ export async function fetchAccountInsights(igUserId: string, token: string) {
 }
 
 // Insights de la cuenta de la MARCA (ej. QB) para llenar brand_account_stats.
-// Mezcla followers_count (perfil) + métricas de insights de los últimos 28 días.
-export async function fetchBrandInsights(igUserId: string, token: string) {
+// followers_count (perfil) + insights del rango (mes de la campaña, o reciente).
+// OJO formato Graph v25: `reach` usa period=day (sumamos los días); las métricas
+// nuevas (accounts_engaged, profile_views, website_clicks) usan metric_type=total_value.
+export async function fetchBrandInsights(
+  igUserId: string,
+  token: string,
+  range?: { since: number; until: number },
+) {
   const out: {
     username: string | null;
     followers: number | null;
@@ -115,19 +121,33 @@ export async function fetchBrandInsights(igUserId: string, token: string) {
     /* perfil no disponible */
   }
 
-  // Métricas de insights. Las nuevas (accounts_engaged) requieren metric_type=total_value.
+  const base = (extra: Record<string, string>) =>
+    new URLSearchParams({
+      access_token: token,
+      ...extra,
+      ...(range ? { since: String(range.since), until: String(range.until) } : {}),
+    });
+
+  // reach: period=day -> sumamos los valores diarios del rango.
+  try {
+    const r = await getJson(`${BASE}/${igUserId}/insights?${base({ metric: "reach", period: "day" })}`);
+    const vals: any[] = r.data?.[0]?.values ?? [];
+    const sum = vals.reduce((s, v) => s + (v.value ?? 0), 0);
+    out.reach = sum || null;
+  } catch {
+    /* reach no disponible */
+  }
+
+  // Métricas nuevas: metric_type=total_value -> un solo total del rango.
   const grab = async (metric: string, key: keyof typeof out) => {
     try {
-      const p = new URLSearchParams({ metric, period: "days_28", metric_type: "total_value", access_token: token });
-      const r = await getJson(`${BASE}/${igUserId}/insights?${p}`);
-      const m = (r.data ?? [])[0];
-      const v = m?.total_value?.value ?? m?.values?.at(-1)?.value ?? null;
+      const r = await getJson(`${BASE}/${igUserId}/insights?${base({ metric, period: "day", metric_type: "total_value" })}`);
+      const v = r.data?.[0]?.total_value?.value;
       if (v != null) (out as any)[key] = v;
     } catch {
       /* métrica no soportada en esta cuenta/versión */
     }
   };
-  await grab("reach", "reach");
   await grab("profile_views", "profileViews");
   await grab("website_clicks", "websiteClicks");
   await grab("accounts_engaged", "accountsEngaged");
