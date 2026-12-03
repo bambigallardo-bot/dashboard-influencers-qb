@@ -7,3 +7,17 @@ out
 *.tsbuildinfo
 next-env.d.ts
 drizzle/meta
+node_modules/
+.next/
+.env.local
+.vercel/
+.DS_Store
+dist/
+build/
+*.log
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.psd
+.claude/settings.local.json
